@@ -254,3 +254,51 @@ try{
 }catch(e){$("#app").innerHTML='<p class="mut">Error: '+esc(e&&e.message)+'</p>'}
 })();
 </script></body></html>
+cat > /home/claude/patch2.py <<'PYEOF'
+import re
+s=open('/mnt/user-data/outputs/index.html',encoding='utf-8').read()
+def rep(a,b,n=1):
+    global s
+    assert s.count(a)==n,(s.count(a),a[:70]);s=s.replace(a,b)
+def sub(pat,new):
+    global s
+    s,n=re.subn(pat,lambda m:new,s,count=1,flags=re.S);assert n==1,pat[:60]
+# helpers
+rep('function billNo(s){','''function ex(s){return (s.items||[]).reduce(function(a,i){return a+i.q*i.r},0)}
+function itemRows(s){return (s.items||[]).map(function(i){return '<tr><td>'+esc(i.n)+'</td><td>'+i.q+'</td><td>'+inr(i.r)+'</td><td style="text-align:right">'+inr(i.q*i.r)+'</td></tr>'}).join("")}
+function itemsTxt(s){var L=s.items||[];return L.length?"\\n\\n\u0905\u0924\u093f\u0930\u093f\u0915\u094d\u0924 \u0938\u0947\u0935\u093e\u090f\u0901:\\n"+L.map(function(i){return "- "+i.n+" x"+i.q+": "+inr(i.q*i.r)}).join("\\n"):""}
+function svCard(s){var L=(s.items||[]).map(function(i,k){return '<div class="row"><span>'+esc(i.n)+' x'+i.q+' @ '+inr(i.r)+'</span><span><b>'+inr(i.q*i.r)+'</b>'+(isAdm?' <button class="sec" style="width:auto;margin:0 0 0 6px;padding:4px 8px" data-act="delsv" data-id="'+s.id+'" data-k="'+k+'">X</button>':'')+'</span></div>'}).join("");
+return '<div class="card"><b>Extra person / Services</b><div class="mut">Jo customer le wahi jodo. Sirf room liya to bill me kuch extra nahi aayega.</div>'+L+(canW?'<label>Kya liya</label><select id="sv"><option>Extra person</option><option>Laundry</option><option>Water bottle</option><option>Tea</option><option>Meal</option><option>Tiffin</option><option>Other</option></select><label>Naam (sirf Other ke liye)</label><input id="sn"><div class="grid"><div><label>Quantity</label><input id="sq" type="number" value="1"></div><div><label>Charge (per piece)</label><input id="sr" type="number" inputmode="numeric" placeholder="daalo"></div></div><button class="sec" data-act="addsv" data-id="'+s.id+'">Bill me jodo</button>':'')+'</div>'}
+function billNo(s){''')
+# totals everywhere include extras
+rep('bill=s.total||(n*s.rate)','bill=(s.total||(n*s.rate))+ex(s)')
+rep("<b>'+inr(bill)+'</b></div><div class=\"row\"><span>Mila</span>","<b>'+inr(bill-ex(s))+'</b></div>'+(ex(s)?'<div class=\"row\"><span>Extra services</span><b>'+inr(ex(s))+'</b></div><div class=\"row\"><span>Kul</span><b>'+inr(bill)+'</b></div>':'')+'<div class=\"row\"><span>Mila</span>")
+rep('b=s.total||n*s.rate;','b=(s.total||n*s.rate)+ex(s);')
+rep('bill=s.total||n*s.rate,p=+cfg.gstp||0','rm=s.total||n*s.rate,bill=rm+ex(s),p=+cfg.gstp||0')
+rep('Math.round(bill/(1+p/100)*100)/100,tt=Math.round((bill-tx)*100)/100','Math.round(rm/(1+p/100)*100)/100,tt=Math.round((rm-tx)*100)/100')
+rep('return{n:n,bill:bill,pd:paid(s),g:g}','return{n:n,rm:rm,bill:bill,pd:paid(s),g:g}')
+rep('n3=billN(s3),bill=n3*s3.rate;','n3=billN(s3),bill=n3*s3.rate+ex(s3);')
+rep('outAt:new Date().toISOString(),total:bill}','outAt:new Date().toISOString(),total:n3*s3.rate}')
+rep('h+=msgCard(s,out);','h+=svCard(s);h+=msgCard(s,out);')
+rep('+inr(d.bill)+\'</td></tr></table>\'+','+inr(d.rm)+\'</td></tr>\'+itemRows(s)+\'</table>\'+')
+rep('x.fillText(inr(d.bill),W-42,y+36);x.fillStyle="#e6d5ae";','x.fillText(inr(d.rm),W-42,y+36);(s.items||[]).forEach(function(i){y+=54;x.textAlign="left";x.fillText(i.n,42,y+36);x.fillText(String(i.q),300,y+36);x.fillText(inr(i.r),440,y+36);x.textAlign="right";x.fillText(inr(i.q*i.r),W-42,y+36)});x.fillStyle="#e6d5ae";')
+rep('var H=840+T.length*50+150;','var H=840+T.length*50+150+(s.items||[]).length*54;')
+rep('"\\n\\n*\u0915\u0941\u0932: "+inr(d.bill)','itemsTxt(s)+"\\n\\n*\u0915\u0941\u0932: "+inr(d.bill)')
+# English-only print bill
+rep('<th>Vivaran</th><th>Raat</th><th>Dar</th><th style="text-align:right">Rashi</th>','<th>Description</th><th>Nights/Qty</th><th>Rate</th><th style="text-align:right">Amount</th>')
+rep('x.fillText("Vivaran",42,y+32);x.fillText("Raat",300,y+32);x.fillText("Dar",440,y+32);x.textAlign="right";x.fillText("Rashi",W-42,y+32);','x.fillText("Description",42,y+32);x.fillText("Nights/Qty",300,y+32);x.fillText("Rate",440,y+32);x.textAlign="right";x.fillText("Amount",W-42,y+32);')
+rep('"Kul / Total"','"Total"',2);rep('"Mila / Paid"','"Paid"',2);rep('"Baki / Due"','"Balance Due"',2)
+rep('"Taxable value"','"Room taxable value"',2)
+rep('<b>Log:</b>','<b>Persons:</b>');rep('"   Log: "','"   Persons: "')
+sub(r'<div class="bf">[^<]*</div>','<div class="bf">Thank you for staying with us. Visit again!</div>')
+sub(r'y\+=30;x\.textAlign="center";x\.fillStyle=M;x\.font="24px sans-serif";x\.fillText\(.*?W/2,y\+36\);','y+=30;x.textAlign="center";x.fillStyle=M;x.font="24px sans-serif";x.fillText("Thank you for staying with us. Visit again!",W/2,y);')
+# handlers
+rep(' if(a==="billv"){',''' if(a==="addsv"){var s8=stays.find(function(x){return x.id===t.dataset.id}),n8=v("sv")==="Other"?(v("sn")||"Other"):v("sv"),q8=+v("sq")||0,r8=+v("sr")||0;if(q8<1||r8<=0)return alert("Quantity aur charge daalo");save(s8.id,Object.assign({},s8,{items:(s8.items||[]).concat([{n:n8,q:q8,r:r8,d:today()}])}))}
+ if(a==="delsv"&&isAdm){var s9=stays.find(function(x){return x.id===t.dataset.id}),it=(s9.items||[]).slice();it.splice(+t.dataset.k,1);save(s9.id,Object.assign({},s9,{items:it}))}
+ if(a==="billv"){''')
+open('/mnt/user-data/outputs/index.html','w',encoding='utf-8').write(s)
+open('/mnt/user-data/outputs/lodge-firebase.html','w',encoding='utf-8').write(s)
+open('/tmp/b.js','w').write(re.findall(r'<script>(.*?)</script>',s,re.S)[0])
+print("ok")
+PYEOF
+cd /mnt/user-data/outputs && cp index.html /home/claude/index_before_patch2.html && python3 /home/claude/patch2.py && node --check /tmp/b.js && echo SYNTAX_OK
