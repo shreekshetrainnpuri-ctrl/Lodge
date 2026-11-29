@@ -57,6 +57,50 @@ return '<div class="card"><b>Guest ko call karo</b><div class="mut">Abhi andar r
 var IC={"home": "<path d=\"M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/><polyline points=\"9 22 9 12 15 12 15 22\"/>", "in": "<path d=\"M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4\"/><polyline points=\"10 17 15 12 10 7\"/><line x1=\"15\" y1=\"12\" x2=\"3\" y2=\"12\"/>", "call": "<path d=\"M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z\"/>", "exp": "<rect x=\"1\" y=\"4\" width=\"22\" height=\"16\" rx=\"2\"/><line x1=\"1\" y1=\"10\" x2=\"23\" y2=\"10\"/>", "find": "<path d=\"M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M23 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>", "rec": "<line x1=\"18\" y1=\"20\" x2=\"18\" y2=\"10\"/><line x1=\"12\" y1=\"20\" x2=\"12\" y2=\"4\"/><line x1=\"6\" y1=\"20\" x2=\"6\" y2=\"14\"/>", "fest": "<polyline points=\"20 12 20 22 4 22 4 12\"/><rect x=\"2\" y=\"7\" width=\"20\" height=\"5\"/><line x1=\"12\" y1=\"22\" x2=\"12\" y2=\"7\"/><path d=\"M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z\"/><path d=\"M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z\"/>", "qr": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\"/>", "out": "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><polyline points=\"16 17 21 12 16 7\"/><line x1=\"21\" y1=\"12\" x2=\"9\" y2=\"12\"/>"};
 function menu(){var a=active().length,T=[["home","Rooms"],["in","Check-in"],["call","Call"],["exp","Kharcha"]];if(isAdm)T.push(["find","Customer"],["rec","Record"],["fest","Festival"],["qr","Room QR"]);
 return (isAdm?festBanner():"")+'<div class="grid"><div class="stat"><b style="color:var(--red)">'+a+'</b><span>Room bhare</span></div><div class="stat"><b style="color:var(--grn)">'+Math.max(0,cfg.rooms.length-a)+'</b><span>Room khali</span></div></div><div class="mg">'+T.map(function(t){return '<div class="mt" data-go="'+t[0]+'"><i><svg viewBox="0 0 24 24">'+IC[t[0]]+'</svg></i>'+t[1]+'</div>'}).join("")+'<div class="mt" data-act="logout"><i><svg viewBox="0 0 24 24">'+IC.out+'</svg></i>Logout</div></div>'}
+/*IDSCAN*/
+var VD=[[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]],VP=[[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]],scanning=false;
+function vOK(n){var c=0,a=String(n).split("").reverse();for(var i=0;i<a.length;i++)c=VD[c][VP[i%8][+a[i]]];return c===0}
+function typing(){return scanning||(tab==="in"&&!sel&&["#aa","#nm","#mb","#ad2"].some(function(i){var e=$(i);return e&&e.value&&String(e.value).trim()}))}
+function rnd(){if(!typing())render()}
+function cleanName(x){x=String(x||"").replace(/[^A-Za-z .'-]/g," ").replace(/\s+/g," ").trim();if(x&&x===x.toUpperCase())x=x.toLowerCase().replace(/\b\w/g,function(c){return c.toUpperCase()});return x}
+function parseId(t){var T=String(t||"").replace(/\r/g,""),o={},C={},m,re1=/(?<!\d)(?<!\d[ \u00a0])(\d{4})[ \u00a0]+(\d{4})[ \u00a0]+(\d{4})(?![ \u00a0]*\d)(?!\d)/g,re2=/(?<!\d)\d{12}(?!\d)/g;
+while((m=re1.exec(T))){var d=m[1]+m[2]+m[3];C[d]=(C[d]||0)+1}while((m=re2.exec(T))){C[m[0]]=(C[m[0]]||0)+1}
+var ks=Object.keys(C).sort(function(a,b){return (vOK(b)-vOK(a))||(C[b]-C[a])});if(ks.length){o.aadhaar=ks[0];o.valid=vOK(ks[0])}
+m=/(?:DOB|D\.?O\.?B|Birth)[^\d]{0,12}(\d{2}[\/\-.]\d{2}[\/\-.]\d{4})/i.exec(T);if(m)o.dob=m[1];
+m=/\b(MALE|FEMALE|TRANSGENDER)\b/i.exec(T);if(m)o.gender=m[1].toUpperCase();
+m=/(?<!\d)([6-9]\d{9})(?!\d)/.exec(T);if(m)o.mobile=m[1];
+var L=T.split("\n").map(function(x){return x.trim()}).filter(Boolean),nm="";
+for(var i=0;i<L.length;i++){if(/DOB|D\.O\.B/i.test(L[i])){for(var j=i-1;j>=Math.max(0,i-3);j--){var c=cleanName(L[j].replace(/[\/|]/g," "));if(/^[A-Za-z][A-Za-z .'-]{2,40}$/.test(c)&&!/^(To|Male|Female|Government|India|Aadhaar)/i.test(c)){nm=c;break}}if(nm)break}}
+if(!nm){for(var k=0;k<L.length;k++){if(/^To\b/i.test(L[k])){for(var q=k+1;q<Math.min(L.length,k+4);q++){var c2=cleanName(L[q]);if(/^[A-Za-z][A-Za-z .'-]{2,40}$/.test(c2)&&!/^C\/?O\b/i.test(c2)){nm=c2;break}}break}}}
+if(nm)o.name=nm;
+var a=/Address\s*[:;]?\s*([\s\S]*?\b\d{6}\b)/i.exec(T);if(!a){a=/(C\/?O[\s\S]*?\b\d{6}\b)/i.exec(T)}
+if(a){o.addr=a[1].replace(/\s*\n\s*/g," ").replace(/\b(PO|AT|VILL?|VPO)\s*-\s+/gi,function(z){return z.replace(/\s+$/,"")}).replace(/\s{2,}/g," ").replace(/^[\s:;,.-]+/,"").trim()}
+return o}
+async function parseQR(text){text=String(text||"").trim();var o=null;
+if(/^<\?xml|^<PrintLetterBarcodeData/i.test(text)){var at=function(k){var m=new RegExp("\\b"+k+'="([^"]*)"').exec(text);return m?m[1]:""};o={aadhaar:at("uid"),name:at("name"),gender:at("gender"),dob:at("dob")||at("yob"),addr:[at("co"),at("house"),at("street"),at("lm"),at("loc"),at("vtc"),at("po"),at("subdist"),at("dist"),at("state"),at("pc")].filter(Boolean).join(", ")};if(o.aadhaar&&o.aadhaar.length!==12)o.aadhaar="";return o}
+if(/^\d{100,}$/.test(text)){var hex=BigInt(text).toString(16);if(hex.length%2)hex="0"+hex;var by=Uint8Array.from(hex.match(/../g).map(function(h){return parseInt(h,16)})),ds=new DecompressionStream("gzip"),w=ds.writable.getWriter();w.write(by);w.close();var out=new Uint8Array(await new Response(ds.readable).arrayBuffer()),F=[],cur=[];
+for(var i=0;i<out.length&&F.length<18;i++){if(out[i]===255){F.push(new TextDecoder("utf-8").decode(Uint8Array.from(cur)));cur=[]}else cur.push(out[i])}
+var di=-1;for(var j=0;j<F.length;j++){if(/^\d{2}-\d{2}-\d{4}$/.test(F[j].trim())){di=j;break}}
+if(di<1)return null;var g=function(k){return (F[di+k]||"").trim()},ref=F.filter(function(f){return /^\d{18,}$/.test(f.trim())})[0];
+o={name:F[di-1].trim(),dob:F[di].trim(),gender:g(1),addr:[g(2),g(5),g(10),g(4),g(6),g(12),g(8),g(11),g(3),g(9),g(7)].filter(Boolean).join(", "),last4:ref?ref.trim().slice(0,4):""}}
+return o}
+function loadJs(u){return new Promise(function(res,rej){if(document.querySelector('script[data-u="'+u+'"]'))return res();var e=document.createElement("script");e.src=u;e.setAttribute("data-u",u);e.onload=res;e.onerror=function(){rej(new Error("load"))};document.head.appendChild(e)})}
+async function findQR(img){await loadJs("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js");var W=img.naturalWidth,H=img.naturalHeight,sc=Math.min(1,2000/Math.max(W,H)),w=Math.round(W*sc),h=Math.round(H*sc),c=document.createElement("canvas");c.width=w;c.height=h;var x=c.getContext("2d");x.drawImage(img,0,0,w,h);
+var tr=function(sx,sy,sw,sh){var d=x.getImageData(sx,sy,sw,sh),r=jsQR(d.data,sw,sh,{inversionAttempts:"attemptBoth"});return r&&r.data},r=tr(0,0,w,h);if(r)return r;
+var tw=Math.round(w/2),th=Math.round(h/2);for(var j=0;j<3;j++)for(var i=0;i<3;i++){r=tr(Math.round(i*(w-tw)/2),Math.round(j*(h-th)/2),tw,th);if(r)return r}return null}
+async function scanId(file){var st=$("#idst");if(!file)return;scanning=true;st.textContent="Photo padh raha hu\u2026";var url=URL.createObjectURL(file),img=new Image(),got={},src=[];
+try{await new Promise(function(r,j){img.onload=r;img.onerror=j;img.src=url});
+try{var q=await findQR(img);if(q){var p=await parseQR(q);if(p&&(p.name||p.addr)){got=p;src.push("QR")}}}catch(e){}
+try{st.textContent="Number aur likhawat padh raha hu (10-30 second)\u2026";await loadJs("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");var rs=await Tesseract.recognize(img,"eng"),o=parseId(rs.data.text);Object.keys(o).forEach(function(k){if(!got[k]&&o[k])got[k]=o[k]});src.push("OCR")}catch(e){src.push("OCR chala nahi (internet check karo)")}
+}catch(e){st.textContent="Photo khul nahi payi";scanning=false;URL.revokeObjectURL(url);return}
+URL.revokeObjectURL(url);var f=[],set=function(id,v,only){var e=$("#"+id);if(!e||!v)return;if(only&&e.value&&e.value.trim())return;e.value=v;f.push(id)};
+set("aa",got.aadhaar);set("nm",got.name);set("ad2",got.addr);set("mb",got.mobile,true);
+var a=$("#aa");if(a&&got.aadhaar)a.dispatchEvent(new Event("input",{bubbles:true}));
+var w=[];if(!got.aadhaar)w.push("Aadhaar number nahi mila, haath se bharo");else if(got.valid===false)w.push("Aadhaar number checksum se match nahi hua, shayad galat padha gaya");if(got.last4&&got.aadhaar&&got.aadhaar.slice(-4)!==got.last4)w.push("QR ke aakhri 4 digit number se match nahi kar rahe");if(!got.mobile)w.push("Mobile photo me nahi mila, daal do");
+st.innerHTML=(f.length?"<b>Bhara gaya:</b> "+f.map(function(i){return {aa:"Aadhaar",nm:"Naam",ad2:"Pata",mb:"Mobile"}[i]}).join(", ")+" ("+src.join(" + ")+")"+(got.dob?" \u00b7 Janm tithi: "+esc(got.dob):""):"Kuch nahi bhara ("+src.join(", ")+")")+"<br>"+(w.length?'<span style="color:var(--red)">'+w.join(". ")+".</span><br>":"")+"Sab ek baar check karke theek kar lo.";
+scanning=false}
+document.addEventListener("change",function(e){if(e.target&&e.target.id==="idf")scanId(e.target.files&&e.target.files[0])});
+/*ENDIDSCAN*/
 function inr(n){return "₹"+Number(n||0).toLocaleString("en-IN")}
 function paid(s){return (s.pays||[]).reduce(function(a,p){return a+Number(p.amt)},0)}
 function nights(a,b){var n=Math.round((new Date(b)-new Date(a))/864e5);return Math.max(1,n)}
@@ -140,7 +184,7 @@ function renderQR(){if(!window.QRCode)return;document.querySelectorAll('.qrcode'
 function checkin(){
  if(!canW)return '<div class="card">Aapke paas sirf dekhne ka access hai.</div>';
  var opts="",ff="";cfg.rooms.forEach(function(r){if(!roomStay(r.no)){ff=ff||r.no;opts+='<option value="'+r.no+'" '+(String(qrRoom)===String(r.no)?'selected':'')+'>'+r.no+'</option>'}});
- return '<div class="card"><h2 style="margin-top:0">Naya Check-in</h2>'+
+ return '<div class="card"><b>ID photo se bharo</b><div class="mut">Aadhaar ki saaf photo (QR code aur number wala hissa). Photo save nahi hoti, sirf padhe hue akshar form me aate hain. Customer ki izazat lo.</div><input id="idf" type="file" accept="image/*" style="margin-top:8px"><div id="idst" class="mut" style="margin-top:6px"></div></div><div class="card"><h2 style="margin-top:0">Naya Check-in</h2>'+
  '<label>Aadhaar number (12 digit)</label><input id="aa" inputmode="numeric" maxlength="12">'+
  '<div id="rep" class="mut"></div>'+
  '<label>Naam</label><input id="nm"><label>Mobile</label><input id="mb" inputmode="numeric" maxlength="10"><label>Pata (gaon/mohalla, shehar, rajya)</label><input id="ad2">'+
@@ -261,10 +305,10 @@ async function sealPw(p,w){var salt=crypto.getRandomValues(new Uint8Array(16)),i
 async function openPw(o,w){var k=await kdf(w,ub(o.s));return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:ub(o.i)},k,ub(o.c)))}
 function loginUI(m){$("#nav").innerHTML="";$("#app").innerHTML='<div class="card" style="margin-top:40px"><img src="'+LOGO+'" style="width:170px;display:block;margin:0 auto 8px"><h2 style="margin-top:0;text-align:center">Shreekshetra Inn</h2><div class="grid"><button class="'+(role==="o"?"":"sec")+'" data-act="role" data-r="o">Office</button><button class="'+(role==="w"?"":"sec")+'" data-act="role" data-r="w">Work</button></div>'+(role?'<label>Password</label><input id="pw" type="password"><button data-act="login">Login</button>':'')+(m?'<p style="color:var(--red)">'+m+'</p>':'')+'</div>'}
 function start(){
- var timer=setTimeout(function(){if(!loaded){loaded=true;render()}},10000);
- db.doc("config/main").onSnapshot(function(s){if(s.exists){var d=s.data();cfg={rooms:(d.rooms&&d.rooms.length)?d.rooms:DEF,name:d.name&&d.name!=="Hamara Lodge"?d.name:"Shreekshetra Inn",review:d.review||"",gst:d.gst||"",gstp:+d.gstp||0}}render()},function(){});
- db.collection("exp").onSnapshot(function(s){exp=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});render()},function(){});
- db.collection("stays").onSnapshot(function(s){clearTimeout(timer);stays=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});loaded=true;render()},function(){loaded=true;render()});
+ var timer=setTimeout(function(){if(!loaded){loaded=true;rnd()}},10000);
+ db.doc("config/main").onSnapshot(function(s){if(s.exists){var d=s.data();cfg={rooms:(d.rooms&&d.rooms.length)?d.rooms:DEF,name:d.name&&d.name!=="Hamara Lodge"?d.name:"Shreekshetra Inn",review:d.review||"",gst:d.gst||"",gstp:+d.gstp||0}}rnd()},function(){});
+ db.collection("exp").onSnapshot(function(s){exp=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});rnd()},function(){});
+ db.collection("stays").onSnapshot(function(s){clearTimeout(timer);stays=s.docs.map(function(d){return Object.assign({id:d.id},d.data())});loaded=true;rnd()},function(){loaded=true;rnd()});
 }
 try{
  if(FC.apiKey==="PASTE_HERE"){$("#app").innerHTML='<p class="mut">Firebase config abhi nahi bhari gayi.</p>'}
