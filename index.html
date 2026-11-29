@@ -256,4 +256,102 @@ try{
   auth.onAuthStateChanged(function(u){if(!u){loaded=false;loginUI();return}isAdm=!asStaff;canW=true;render();start()})}
 }catch(e){$("#app").innerHTML='<p class="mut">Error: '+esc(e&&e.message)+'</p>'}
 })();
-</script></body></html>
+</script>
+<style>
+#stTestLaunch{position:fixed;right:12px;bottom:82px;z-index:20;width:auto;padding:12px 16px;box-shadow:0 3px 12px #0004}
+#stTestPanel{display:none;position:fixed;inset:8px 8px 78px;z-index:30;background:var(--bg);color:var(--tx);border:2px solid var(--ac);border-radius:14px;padding:12px;overflow:auto;box-shadow:0 8px 30px #0006}
+#stTestPanel input,#stTestPanel select{margin-bottom:5px}
+#stTestPanel .stTabs{display:flex;gap:6px}#stTestPanel .stTabs button{flex:1}
+#stTestPanel .stItem{border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:10px;margin:8px 0}
+</style>
+<button id="stTestLaunch" type="button">TEST: Guest / Attendance</button>
+<section id="stTestPanel">
+ <div class="row" style="align-items:center"><b>Shreekshetra Inn · Test Features</b><button id="stTestClose" type="button" style="width:auto;margin:0">Close</button></div>
+ <div class="stItem" style="border-color:var(--amb)"><b>TEST ONLY</b><div class="mut">Original booking/payment screen unchanged. New data is saved in separate Firestore collections. Owner/Work selector is for testing only; current shared login does not provide secure staff identity. Security rules audit is still required before live use.</div></div>
+ <label>Test role</label><select id="stRole"><option value="work">Lodge Boy / Work</option><option value="owner">Owner</option></select>
+ <div class="stTabs"><button type="button" id="stGuestTab">Guest Register</button><button type="button" id="stAttTab">Attendance</button></div>
+ <div id="stTestBody"></div>
+</section>
+<script>
+(function(){
+ const panel=document.getElementById("stTestPanel"),body=document.getElementById("stTestBody");
+ const $=id=>document.getElementById(id);
+ let db=null,user=null,role="work",staff=[],drafts=[],saved=[],att=[],photoData="";
+ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const today=()=>{let d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+ function status(){if(!user){body.innerHTML='<p class="mut">Pehle main app me login karein, phir test features kholein.</p>';return false}return true}
+ function load(){
+  if(!status())return;
+  db.doc("config/main").get().then(s=>{staff=s.exists?(s.data().staff||[]):[];draw()});
+  db.collection("guestDrafts").onSnapshot(s=>{drafts=s.docs.map(d=>({id:d.id,...d.data()}));draw()});
+  db.collection("guestRegister").onSnapshot(s=>{saved=s.docs.map(d=>({id:d.id,...d.data()}));draw()});
+  db.collection("attendance").onSnapshot(s=>{att=s.docs.map(d=>({id:d.id,...d.data()}));draw()});
+ }
+ function staffSelect(id){return '<select id="'+id+'"><option value="">Staff select karein</option>'+staff.map(n=>'<option>'+esc(n)+'</option>').join("")+'</select>'}
+ function guest(){
+  return '<div class="stItem"><b>Register photo → OCR → Draft</b><p class="mut">Handwriting OCR perfect nahi hota. Text/fields manually verify karein. Draft save se pehle permanent Guest Register entry nahi hogi.</p><label>Register date</label><input id="stDate" type="date" value="'+today()+'"><label>Register page photo</label><input id="stPhoto" type="file" accept="image/*"><div id="stOcr" class="mut">Photo select karein.</div><label>Serial number (daily)</label><input id="stSerial" placeholder="001"><label>Guest name</label><input id="stName"><label>Mobile</label><input id="stMobile" inputmode="numeric"><label>Address</label><input id="stAddress"><label>Guest count</label><input id="stCount" type="number" min="1" value="1"><label>Room number</label><input id="stRoom"><label>Check-in date</label><input id="stCheckin" type="date" value="'+today()+'"><label>Entry Done By</label>'+staffSelect("stBy")+'<button type="button" id="stSaveDraft">Draft save karein</button></div><h3>Pending drafts</h3>'+drafts.filter(x=>x.status==="draft").map(x=>'<div class="stItem"><b>#'+esc(x.serial)+' · '+esc(x.name)+'</b><div class="mut">'+esc(x.date)+' · '+esc(x.staff)+' · '+esc(x.mobile)+'</div><button type="button" class="sec" data-steditdraft="'+x.id+'">Edit draft</button><button type="button" data-stconfirm="'+x.id+'">Confirm & save</button><button type="button" class="sec" data-stdraftdel="'+x.id+'">Delete draft</button></div>').join("")+'<h3>Saved register (latest 50)</h3>'+saved.slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")).slice(0,50).map(x=>'<div class="stItem"><b>#'+esc(x.serial)+' · '+esc(x.name)+'</b><div class="mut">'+esc(x.date)+' · Room '+esc(x.room)+' · '+esc(x.staff)+' · '+esc(x.mobile)+'</div>'+(role==="owner"?'<button type="button" class="sec" data-steditsaved="'+x.id+'">Owner edit</button><button type="button" class="sec" data-stsavedel="'+x.id+'">Owner delete</button>':'')+'</div>').join("");
+ }
+ function attendance(){
+  let names=staff.map(esc).join(" · ");
+  return (role==="owner"?'<div class="stItem"><b>Staff directory</b><label>Staff name</label><input id="stNewStaff"><button type="button" id="stAddStaff">Add staff</button><div class="mut">'+names+'</div></div>':'')+
+  '<div class="stItem"><b>Duty In / Duty Out</b><p class="mut">Test me shared Work login ke baad staff naam select karta hai. Individual identity verification nahi hai.</p><label>Staff name</label>'+staffSelect("stAttStaff")+'<button type="button" id="stDutyIn">Duty In</button><button type="button" class="sec" id="stDutyOut">Duty Out</button></div><h3>Attendance history</h3>'+att.slice().sort((a,b)=>(b.inAt||"").localeCompare(a.inAt||"")).map(x=>'<div class="stItem"><b>'+esc(x.staff)+'</b><div class="mut">'+esc(x.date)+' · In '+(x.inAt?new Date(x.inAt).toLocaleTimeString("en-IN"):"-")+' · Out '+(x.outAt?new Date(x.outAt).toLocaleTimeString("en-IN"):"Pending")+'</div>'+(role==="owner"&&!x.outAt?'<button type="button" class="sec" data-stclose="'+x.id+'">Owner close Duty</button>':'')+'</div>').join("");
+ }
+ function draw(){if(!panel||panel.style.display==="none"||!user)return;role=$("stRole").value;body.innerHTML=$("stCurrentTab").value==="att"?attendance():guest()}
+ function savePhoto(file){
+  let out=$("stOcr");if(!file)return;out.textContent="Photo prepare ho rahi hai…";
+  let r=new FileReader();r.onload=e=>{let im=new Image();im.onload=()=>{let c=document.createElement("canvas"),scale=Math.min(1,1200/Math.max(im.width,im.height));c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext("2d").drawImage(im,0,0,c.width,c.height);photoData=c.toDataURL("image/jpeg",.68);if(photoData.length>850000){out.textContent="Photo size bada hai; smaller image upload karein.";return}out.textContent="OCR chal raha hai…";function run(){Tesseract.recognize(photoData,"eng").then(res=>{let text=res.data.text||"";out.textContent="OCR text — manually verify: "+text;let first=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)[0]||"",m=first.match(/^(\d{1,3})[\s.)-]+(.+)/);if(m){$("stSerial").value=m[1].padStart(3,"0");$("stName").value=m[2]}}).catch(()=>out.textContent="OCR fail; details manually type karein.")}if(window.Tesseract)run();else{let sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";sc.onload=run;sc.onerror=()=>out.textContent="OCR library load nahi hui; manual entry karein.";document.head.appendChild(sc)}};im.src=e.target.result};r.readAsDataURL(file);
+ }
+ $("stTestLaunch").addEventListener("click",()=>{panel.style.display="block";$("stCurrentTab").value="guest";load()});
+ $("stTestClose").addEventListener("click",()=>panel.style.display="none");
+ $("stGuestTab").addEventListener("click",()=>{$("stCurrentTab").value="guest";draw()});
+ $("stAttTab").addEventListener("click",()=>{$("stCurrentTab").value="att";draw()});
+ $("stRole").addEventListener("change",draw);
+ let hidden=document.createElement("input");hidden.type="hidden";hidden.id="stCurrentTab";hidden.value="guest";panel.appendChild(hidden);
+ panel.addEventListener("change",e=>{if(e.target.id==="stPhoto"&&e.target.files[0])savePhoto(e.target.files[0])});
+ panel.addEventListener("click",e=>{
+  let t=e.target;
+  if(t.id==="stSaveDraft"){
+   let date=$("stDate").value,serial=$("stSerial").value.replace(/\D/g,"").padStart(3,"0"),name=$("stName").value.trim(),by=$("stBy").value;
+   if(!date||!serial||!name||!by)return alert("Date, serial, guest name aur Entry Done By zaroori hai.");
+   if(drafts.concat(saved).some(x=>x.date===date&&String(x.serial)===serial))return alert("Duplicate date + serial. Entry roki gayi.");
+   let doc={date,serial,name,mobile:$("stMobile").value.trim(),address:$("stAddress").value.trim(),guestCount:+$("stCount").value||1,room:$("stRoom").value.trim(),checkinDate:$("stCheckin").value,staff:by,status:"draft",photo:photoData,createdAt:new Date().toISOString()};
+   db.collection("guestDrafts").add(doc).then(()=>{photoData="";alert("Draft saved. Abhi permanent register me nahi gaya.");draw()}).catch(err=>alert("Save failed: "+err.message));
+  }
+  if(t.dataset.steditdraft){
+   let x=drafts.find(d=>d.id===t.dataset.steditdraft);if(!x)return;
+   let name=prompt("Guest name",x.name)||x.name;
+   let mobile=prompt("Mobile",x.mobile||"");if(mobile===null)mobile=x.mobile||"";
+   let address=prompt("Address",x.address||"");if(address===null)address=x.address||"";
+   let room=prompt("Room number",x.room||"");if(room===null)room=x.room||"";
+   let serial=prompt("Daily serial number",x.serial)||x.serial;
+   db.collection("guestDrafts").doc(x.id).update({name,mobile,address,room,serial,updatedAt:new Date().toISOString()}).then(()=>alert("Draft updated"));
+  }
+  if(t.dataset.steditsaved&&role==="owner"){
+   let x=saved.find(d=>d.id===t.dataset.steditsaved);if(!x)return;
+   let name=prompt("Guest name",x.name)||x.name;
+   let mobile=prompt("Mobile",x.mobile||"");if(mobile===null)mobile=x.mobile||"";
+   let address=prompt("Address",x.address||"");if(address===null)address=x.address||"";
+   let room=prompt("Room number",x.room||"");if(room===null)room=x.room||"";
+   db.collection("guestRegister").doc(x.id).update({name,mobile,address,room,ownerEditedAt:new Date().toISOString()}).then(()=>alert("Saved entry updated"));
+  }
+  if(t.dataset.stconfirm){
+   let x=drafts.find(d=>d.id===t.dataset.stconfirm);if(!x)return;
+   if(saved.some(y=>y.date===x.date&&String(y.serial)===String(x.serial)))return alert("Duplicate serial blocked.");
+   if(!confirm("Confirm details? #"+x.serial+" "+x.name+" / "+x.mobile+" / Room "+x.room+" / "+x.staff))return;
+   db.collection("guestRegister").add({...x,status:"saved",savedAt:new Date().toISOString(),savedBy:role}).then(()=>db.collection("guestDrafts").doc(x.id).delete()).then(()=>alert("Saved to Guest Register")).catch(err=>alert(err.message));
+  }
+  if(t.dataset.stdraftdel&&confirm("Draft delete karein?"))db.collection("guestDrafts").doc(t.dataset.stdraftdel).delete();
+  if(t.dataset.stsavedel&&role==="owner"&&confirm("Saved entry delete karein?"))db.collection("guestRegister").doc(t.dataset.stsavedel).delete();
+  if(t.id==="stAddStaff"&&role==="owner"){let n=$("stNewStaff").value.trim();if(!n)return alert("Staff name likhein");if(staff.some(x=>x.toLowerCase()===n.toLowerCase()))return alert("Staff already exists");db.doc("config/main").set({staff:[...staff,n]},{merge:true}).then(()=>alert("Staff added"))}
+  if(t.id==="stDutyIn"||t.id==="stDutyOut"){
+   let n=$("stAttStaff").value;if(!n)return alert("Staff select karein");let open=att.find(x=>x.staff===n&&!x.outAt);
+   if(t.id==="stDutyIn"){if(open)return alert("Duty In already open");db.collection("attendance").doc("att_"+Date.now()).set({staff:n,date:today(),inAt:new Date().toISOString(),outAt:null}).then(()=>alert("Duty In saved"))}
+   else{if(!open)return alert("Pehle Duty In karein");db.collection("attendance").doc(open.id).update({outAt:new Date().toISOString()}).then(()=>alert("Duty Out saved"))}
+  }
+  if(t.dataset.stclose&&role==="owner"&&confirm("Duty Out abhi close karein?"))db.collection("attendance").doc(t.dataset.stclose).update({outAt:new Date().toISOString(),ownerCorrected:true,correctedAt:new Date().toISOString()});
+ });
+ try{if(window.firebase&&firebase.apps.length){db=firebase.firestore();firebase.auth().onAuthStateChanged(u=>{user=u;if(panel.style.display!=="none")load()})}}catch(e){console.warn(e)}
+})();
+</script>
+
+</body></html>
