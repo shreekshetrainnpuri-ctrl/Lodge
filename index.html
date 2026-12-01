@@ -46,7 +46,12 @@ var DEF=["01","02","03","04"].map(function(n){return{no:n,rate:1199}}).concat(["
 var $=function(s){return document.querySelector(s)};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function today(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
-function mask(a){a=String(a||"");return "XXXX XXXX "+a.slice(-4)}
+var IDT=[["aadhaar","Aadhaar"],["pan","PAN"],["dl","Driving Licence"],["voter","Voter ID"],["passport","Passport"],["other","Other ID"]];
+function idLab(t){var r=IDT.find(function(x){return x[0]===(t||"aadhaar")});return r?r[1]:"ID"}
+function idNorm(t,v){v=String(v||"").toUpperCase();return (t||"aadhaar")==="aadhaar"?v.replace(/\D/g,""):v.replace(/[^A-Z0-9]/g,"")}
+function idOk(t,v){t=t||"aadhaar";if(t==="aadhaar")return v.length===12;if(t==="pan")return /^[A-Z]{5}\d{4}[A-Z]$/.test(v);if(t==="voter")return /^[A-Z]{3}\d{7}$/.test(v);if(t==="passport")return /^[A-Z]\d{7}$/.test(v);if(t==="dl")return v.length>=8&&v.length<=20;return v.length>=4&&v.length<=20}
+function idMsg(t){return {aadhaar:"Aadhaar 12 digit ka hona chahiye",pan:"PAN 10 akshar ka hona chahiye (jaise ABCDE1234F)",dl:"Licence number 8 se 20 akshar/digit ka hona chahiye",voter:"Voter ID jaise ABC1234567",passport:"Passport number jaise A1234567"}[t||"aadhaar"]||"ID number 4 se 20 akshar/digit ka hona chahiye"}
+function mask(a,t){a=String(a||"");return (t&&t!=="aadhaar")?"XXXXXX"+a.slice(-4):"XXXX XXXX "+a.slice(-4)}
 function billN(s,now){if(!s.inAt)return nights(s.inDate,s.outDate);var i=new Date(s.inAt),d=new Date(i);d.setHours(8,0,0,0);if(d<=i)d.setDate(d.getDate()+1);var x=now||new Date();if(x<=d)return 1;return 1+Math.ceil((x-d)/864e5)}
 function planN(s){return Math.max(1,nights(s.inDate,s.outDate))}
 function lateMin(s,now){var p=new Date(s.outDate+"T08:00"),x=now||new Date();return x>p?Math.round((x-p)/6e4):0}
@@ -63,43 +68,58 @@ function vOK(n){var c=0,a=String(n).split("").reverse();for(var i=0;i<a.length;i
 function typing(){return scanning||(tab==="in"&&!sel&&["#aa","#nm","#mb","#ad2"].some(function(i){var e=$(i);return e&&e.value&&String(e.value).trim()}))}
 function rnd(){if(!typing())render()}
 function cleanName(x){x=String(x||"").replace(/[^A-Za-z .'-]/g," ").replace(/\s+/g," ").trim();if(x&&x===x.toUpperCase())x=x.toLowerCase().replace(/\b\w/g,function(c){return c.toUpperCase()});return x}
-function parseId(t){var T=String(t||"").replace(/\r/g,""),o={},C={},m,re1=/(?<!\d)(?<!\d[ \u00a0])(\d{4})[ \u00a0]+(\d{4})[ \u00a0]+(\d{4})(?![ \u00a0]*\d)(?!\d)/g,re2=/(?<!\d)\d{12}(?!\d)/g;
-while((m=re1.exec(T))){var d=m[1]+m[2]+m[3];C[d]=(C[d]||0)+1}while((m=re2.exec(T))){C[m[0]]=(C[m[0]]||0)+1}
+function loadTess(){return new Promise(function(res,rej){if(window.Tesseract)return res();var e=document.createElement("script");e.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";e.onload=res;e.onerror=function(){rej(new Error("load"))};document.head.appendChild(e)})}
+function lat(l){var a=(l.match(/[A-Za-z0-9]/g)||[]).length,n=l.replace(/\s/g,"").length;return n>1&&a/n>=0.6}
+function parseId(t){var o={},L=String(t||"").replace(/\r/g,"").split("\n").map(function(x){return x.replace(/[|_~]/g," ").replace(/\s+/g," ").trim()}).filter(function(x){return x&&lat(x)}),i,m;
+var nv=L.filter(function(x){return !/VID/i.test(x)}).join("\n"),C={},re1=/(?<!\d)(?<!\d )([2-9]\d{3}) ?(\d{4}) ?(\d{4})(?! ?\d)/g;
+while((m=re1.exec(nv))){var d=m[1]+m[2]+m[3];C[d]=(C[d]||0)+1}
 var ks=Object.keys(C).sort(function(a,b){return (vOK(b)-vOK(a))||(C[b]-C[a])});if(ks.length){o.aadhaar=ks[0];o.valid=vOK(ks[0])}
-m=/(?:DOB|D\.?O\.?B|Birth)[^\d]{0,12}(\d{2}[\/\-.]\d{2}[\/\-.]\d{4})/i.exec(T);if(m)o.dob=m[1];
-m=/\b(MALE|FEMALE|TRANSGENDER)\b/i.exec(T);if(m)o.gender=m[1].toUpperCase();
-m=/(?<!\d)([6-9]\d{9})(?!\d)/.exec(T);if(m)o.mobile=m[1];
-var L=T.split("\n").map(function(x){return x.trim()}).filter(Boolean),nm="";
-for(var i=0;i<L.length;i++){if(/DOB|D\.O\.B/i.test(L[i])){for(var j=i-1;j>=Math.max(0,i-3);j--){var c=cleanName(L[j].replace(/[\/|]/g," "));if(/^[A-Za-z][A-Za-z .'-]{2,40}$/.test(c)&&!/^(To|Male|Female|Government|India|Aadhaar)/i.test(c)){nm=c;break}}if(nm)break}}
-if(!nm){for(var k=0;k<L.length;k++){if(/^To\b/i.test(L[k])){for(var q=k+1;q<Math.min(L.length,k+4);q++){var c2=cleanName(L[q]);if(/^[A-Za-z][A-Za-z .'-]{2,40}$/.test(c2)&&!/^C\/?O\b/i.test(c2)){nm=c2;break}}break}}}
-if(nm)o.name=nm;
-var a=/Address\s*[:;]?\s*([\s\S]*?\b\d{6}\b)/i.exec(T);if(!a){a=/(C\/?O[\s\S]*?\b\d{6}\b)/i.exec(T)}
-if(a){o.addr=a[1].replace(/\s*\n\s*/g," ").replace(/\b(PO|AT|VILL?|VPO)\s*-\s+/gi,function(z){return z.replace(/\s+$/,"")}).replace(/\s{2,}/g," ").replace(/^[\s:;,.-]+/,"").trim()}
+m=/(?<!\d)([6-9]\d{9})(?!\d)/.exec(nv);if(m)o.mobile=m[1];
+var pinRe=/\b\d{6}\b/,careOf=/^(C|S|D|W|H) ?\/ ?O\b/i,isName=function(x){var c=cleanName(x.replace(/[\/|]/g," "));return /^[A-Za-z][A-Za-z .'-]{2,40}$/.test(c)&&!/\d/.test(x)&&!careOf.test(x)&&!/^(To|Male|Female|Government|India|Unique|Aadhaar|Your|Address|Download|Issue|Enrol|Signature|Digitally|DOB|Year|VID|AT|PO|Dist)\b/i.test(c)},iTo=-1,ni=-1,lay="";
+for(i=0;i<L.length;i++)if(/^To\b[ :,.]*/i.test(L[i])&&L[i].replace(/^To\b[ :,.]*/i,"").length<45){iTo=i;break}
+if(iTo>=0){lay="to";var f1=L[iTo].replace(/^To\b[ :,.]*/i,"");if(f1&&isName(f1)){o.name=cleanName(f1);ni=iTo}else for(i=iTo+1;i<Math.min(L.length,iTo+5);i++)if(isName(L[i])){o.name=cleanName(L[i]);ni=i;break}}
+if(ni<0){for(i=0;i<L.length;i++)if(/DOB|D\.O\.B|Year of Birth|\bYOB\b|\b(MALE|FEMALE)\b/i.test(L[i])){lay="card";for(var j=i-1;j>=Math.max(0,i-3);j--)if(isName(L[j])){o.name=cleanName(L[j]);ni=j;break}if(ni>=0)break}}
+if(ni<0&&L.length&&!/^Address\b/i.test(L[0])&&!careOf.test(L[0])&&!/^AT\b/i.test(L[0])){for(i=0;i<Math.min(L.length,4);i++)if(isName(L[i])){o.name=cleanName(L[i]);ni=i;lay="block";break}}
+var as=-1;for(i=Math.max(0,ni+1);i<L.length;i++)if(careOf.test(L[i])||/^Address\b/i.test(L[i])||/^AT\b/i.test(L[i])){as=i;break}
+if(as<0&&ni>=0&&lay!=="card")as=ni+1;
+if(as>=0){var al=[];for(i=as;i<L.length&&al.length<9;i++){var ln=L[i].replace(/^Address\s*:?\s*/i,"").trim();if(ln&&!/^[\d ]+$/.test(ln)&&!/VID|Aadhaar No/i.test(ln))al.push(ln);if(pinRe.test(L[i]))break}
+if(al.length){o.addr=al.join(", ").replace(/ ,/g,",").replace(/,\s*,/g,",");if(!pinRe.test(o.addr))o.noPin=true}}
 return o}
-async function parseQR(text){text=String(text||"").trim();var o=null;
-if(/^<\?xml|^<PrintLetterBarcodeData/i.test(text)){var at=function(k){var m=new RegExp("\\b"+k+'="([^"]*)"').exec(text);return m?m[1]:""};o={aadhaar:at("uid"),name:at("name"),gender:at("gender"),dob:at("dob")||at("yob"),addr:[at("co"),at("house"),at("street"),at("lm"),at("loc"),at("vtc"),at("po"),at("subdist"),at("dist"),at("state"),at("pc")].filter(Boolean).join(", ")};if(o.aadhaar&&o.aadhaar.length!==12)o.aadhaar="";return o}
-if(/^\d{100,}$/.test(text)){var hex=BigInt(text).toString(16);if(hex.length%2)hex="0"+hex;var by=Uint8Array.from(hex.match(/../g).map(function(h){return parseInt(h,16)})),ds=new DecompressionStream("gzip"),w=ds.writable.getWriter();w.write(by);w.close();var out=new Uint8Array(await new Response(ds.readable).arrayBuffer()),F=[],cur=[];
-for(var i=0;i<out.length&&F.length<18;i++){if(out[i]===255){F.push(new TextDecoder("utf-8").decode(Uint8Array.from(cur)));cur=[]}else cur.push(out[i])}
-var di=-1;for(var j=0;j<F.length;j++){if(/^\d{2}-\d{2}-\d{4}$/.test(F[j].trim())){di=j;break}}
-if(di<1)return null;var g=function(k){return (F[di+k]||"").trim()},ref=F.filter(function(f){return /^\d{18,}$/.test(f.trim())})[0];
-o={name:F[di-1].trim(),dob:F[di].trim(),gender:g(1),addr:[g(2),g(5),g(10),g(4),g(6),g(12),g(8),g(11),g(3),g(9),g(7)].filter(Boolean).join(", "),last4:ref?ref.trim().slice(0,4):""}}
-return o}
-function loadJs(u){return new Promise(function(res,rej){if(document.querySelector('script[data-u="'+u+'"]'))return res();var e=document.createElement("script");e.src=u;e.setAttribute("data-u",u);e.onload=res;e.onerror=function(){rej(new Error("load"))};document.head.appendChild(e)})}
-async function findQR(img){await loadJs("https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js");var W=img.naturalWidth,H=img.naturalHeight,sc=Math.min(1,2000/Math.max(W,H)),w=Math.round(W*sc),h=Math.round(H*sc),c=document.createElement("canvas");c.width=w;c.height=h;var x=c.getContext("2d");x.drawImage(img,0,0,w,h);
-var tr=function(sx,sy,sw,sh){var d=x.getImageData(sx,sy,sw,sh),r=jsQR(d.data,sw,sh,{inversionAttempts:"attemptBoth"});return r&&r.data},r=tr(0,0,w,h);if(r)return r;
-var tw=Math.round(w/2),th=Math.round(h/2);for(var j=0;j<3;j++)for(var i=0;i<3;i++){r=tr(Math.round(i*(w-tw)/2),Math.round(j*(h-th)/2),tw,th);if(r)return r}return null}
-async function scanId(file){var st=$("#idst");if(!file)return;scanning=true;st.textContent="Photo padh raha hu\u2026";var url=URL.createObjectURL(file),img=new Image(),got={},src=[];
-try{await new Promise(function(r,j){img.onload=r;img.onerror=j;img.src=url});
-try{var q=await findQR(img);if(q){var p=await parseQR(q);if(p&&(p.name||p.addr)){got=p;src.push("QR")}}}catch(e){}
-try{st.textContent="Number aur likhawat padh raha hu (10-30 second)\u2026";await loadJs("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");var rs=await Tesseract.recognize(img,"eng"),o=parseId(rs.data.text);Object.keys(o).forEach(function(k){if(!got[k]&&o[k])got[k]=o[k]});src.push("OCR")}catch(e){src.push("OCR chala nahi (internet check karo)")}
-}catch(e){st.textContent="Photo khul nahi payi";scanning=false;URL.revokeObjectURL(url);return}
-URL.revokeObjectURL(url);var f=[],set=function(id,v,only){var e=$("#"+id);if(!e||!v)return;if(only&&e.value&&e.value.trim())return;e.value=v;f.push(id)};
-set("aa",got.aadhaar);set("nm",got.name);set("ad2",got.addr);set("mb",got.mobile,true);
-var a=$("#aa");if(a&&got.aadhaar)a.dispatchEvent(new Event("input",{bubbles:true}));
-var w=[];if(!got.aadhaar)w.push("Aadhaar number nahi mila, haath se bharo");else if(got.valid===false)w.push("Aadhaar number checksum se match nahi hua, shayad galat padha gaya");if(got.last4&&got.aadhaar&&got.aadhaar.slice(-4)!==got.last4)w.push("QR ke aakhri 4 digit number se match nahi kar rahe");if(!got.mobile)w.push("Mobile photo me nahi mila, daal do");
-st.innerHTML=(f.length?"<b>Bhara gaya:</b> "+f.map(function(i){return {aa:"Aadhaar",nm:"Naam",ad2:"Pata",mb:"Mobile"}[i]}).join(", ")+" ("+src.join(" + ")+")"+(got.dob?" \u00b7 Janm tithi: "+esc(got.dob):""):"Kuch nahi bhara ("+src.join(", ")+")")+"<br>"+(w.length?'<span style="color:var(--red)">'+w.join(". ")+".</span><br>":"")+"Sab ek baar check karke theek kar lo.";
-scanning=false}
-document.addEventListener("change",function(e){if(e.target&&e.target.id==="idf")scanId(e.target.files&&e.target.files[0])});
+function parseAlt(text,hint){var L=String(text||"").replace(/\r/g,"").split("\n").map(function(x){return x.replace(/[|_~]/g," ").replace(/\s+/g," ").trim()}).filter(function(x){return x&&lat(x)}),T=L.join("\n").toUpperCase(),o={},m,i,P={pan:/\b([A-Z]{5}\d{4}[A-Z])\b/,voter:/\b([A-Z]{3}\d{7})\b/,dl:/\b([A-Z]{2}[ -]?\d{2}[ -]?\d{4,11})\b/,passport:/\b([A-Z]\d{7})\b/},order=["pan","voter","dl","passport"];
+if(hint&&P[hint])order=[hint].concat(order.filter(function(x){return x!==hint}));
+for(i=0;i<order.length;i++){m=P[order[i]].exec(T);if(m&&(order[i]!=="passport"||hint==="passport")){o.type=order[i];o.id=m[1].replace(/[^A-Z0-9]/g,"");break}}
+if(!o.type)return o;var nmOk=function(x){var c=cleanName(x);return /^[A-Za-z][A-Za-z .'-]{2,40}$/.test(c)&&!/\d/.test(x)&&!/INCOME|TAX|DEPARTMENT|GOVT|GOVERNMENT|INDIA|PERMANENT|ACCOUNT|NUMBER|CARD|FATHER|MOTHER|DATE|BIRTH|SIGNATURE|DRIVING|LICEN|ELECTION|COMMISSION|VALID|ISSUE|ADDRESS|BLOOD|UNION|STATE/i.test(x)?c:""},idx=-1;
+for(i=0;i<L.length;i++){var mm=/^Name\b\s*[:\-]?\s*(.*)$/i.exec(L[i]);if(mm){var c1=nmOk(mm[1])||nmOk(L[i+1]||"");if(c1){o.name=c1;break}}}
+if(!o.name){for(i=0;i<L.length;i++)if(L[i].toUpperCase().replace(/[^A-Z0-9]/g,"").indexOf(o.id)>-1){idx=i;break}for(i=Math.max(0,idx+1);i<Math.min(L.length,idx+5);i++){var c2=nmOk(L[i]);if(c2){o.name=c2;break}}}
+if(o.type==="dl"||o.type==="voter"){var ai=-1;for(i=0;i<L.length;i++)if(/^Address\b/i.test(L[i])){ai=i;break}if(ai>=0){var al=[];for(i=ai;i<L.length&&al.length<5;i++){var ln=L[i].replace(/^Address\s*:?\s*/i,"").trim();if(ln)al.push(ln);if(/\b\d{6}\b/.test(L[i]))break}if(al.length)o.addr=al.join(", ")}}
+var mo=/(?<!\d)([6-9]\d{9})(?!\d)/.exec(T);if(mo)o.mobile=mo[1];return o}
+function cropUI(img){return new Promise(function(res){var W=Math.min(window.innerWidth-20,560),k=W/img.width,H=Math.round(img.height*k),ov=document.createElement("div");ov.style.cssText="position:fixed;left:0;top:0;right:0;bottom:0;z-index:50;background:rgba(0,0,0,.88);overflow:auto;padding:10px;text-align:center";
+ov.innerHTML='<div style="color:#fff;font-size:14px;margin-bottom:6px">Ungli se box banao: <b>naam se ID number tak</b> ka hissa</div><canvas style="touch-action:none;max-width:100%;background:#000"></canvas><div style="display:flex;gap:8px;margin-top:10px"><button class="sec" style="margin:0;color:#fff;border-color:#fff" data-c="x">Cancel</button><button class="sec" style="margin:0;color:#fff;border-color:#fff" data-c="all">Poori photo</button><button style="margin:0" data-c="ok">Padho</button></div>';
+document.body.appendChild(ov);var c=ov.querySelector("canvas");c.width=W;c.height=H;var x=c.getContext("2d"),r=null,st=null;
+function draw(){x.drawImage(img,0,0,W,H);if(r&&r.w>2&&r.h>2){x.fillStyle="rgba(0,0,0,.5)";x.fillRect(0,0,W,H);x.drawImage(img,r.x/k,r.y/k,r.w/k,r.h/k,r.x,r.y,r.w,r.h);x.strokeStyle="#f4d27a";x.lineWidth=3;x.strokeRect(r.x,r.y,r.w,r.h)}}
+function pt(e){var b=c.getBoundingClientRect();return{x:Math.max(0,Math.min(W,(e.clientX-b.left)*W/b.width)),y:Math.max(0,Math.min(H,(e.clientY-b.top)*H/b.height))}}
+c.onpointerdown=function(e){st=pt(e);r={x:st.x,y:st.y,w:0,h:0};try{c.setPointerCapture(e.pointerId)}catch(z){}};
+c.onpointermove=function(e){if(!st)return;var p=pt(e);r={x:Math.min(st.x,p.x),y:Math.min(st.y,p.y),w:Math.abs(p.x-st.x),h:Math.abs(p.y-st.y)};draw()};
+c.onpointerup=function(){st=null};
+ov.onclick=function(e){var b=e.target.getAttribute&&e.target.getAttribute("data-c");if(!b)return;ov.remove();if(b==="x")return res(null);if(b==="all"||!r||r.w<30||r.h<30)return res({x:0,y:0,w:img.width,h:img.height});res({x:r.x/k,y:r.y/k,w:r.w/k,h:r.h/k})};
+draw()})}
+function prep(img,r){var k=Math.min(3,Math.max(1,1800/r.w)),c=document.createElement("canvas");c.width=Math.round(r.w*k);c.height=Math.round(r.h*k);var x=c.getContext("2d");x.drawImage(img,r.x,r.y,r.w,r.h,0,0,c.width,c.height);
+var d=x.getImageData(0,0,c.width,c.height),p=d.data,h=new Array(256).fill(0),i,g,n=c.width*c.height,lo=0,hi=255,s=0;for(i=0;i<p.length;i+=4){g=Math.round(.299*p[i]+.587*p[i+1]+.114*p[i+2]);p[i]=p[i+1]=p[i+2]=g;h[g]++}
+for(i=0;i<256;i++){s+=h[i];if(s>n*.02){lo=i;break}}s=0;for(i=255;i>=0;i--){s+=h[i];if(s>n*.02){hi=i;break}}
+if(hi-lo>30)for(i=0;i<p.length;i+=4){g=Math.max(0,Math.min(255,(p[i]-lo)*255/(hi-lo)));p[i]=p[i+1]=p[i+2]=g}x.putImageData(d,0,0);return c}
+async function ocr(c){await loadTess();try{var w=await Tesseract.createWorker("eng");try{await w.setParameters({tessedit_pageseg_mode:"6"});var r=await w.recognize(c);return r.data.text}finally{await w.terminate()}}catch(e){var r2=await Tesseract.recognize(c,"eng");return r2.data.text}}
+async function scanId(file){var st=$("#idst");if(!file||!st)return;scanning=true;st.textContent="Photo khol raha hu\u2026";var url=URL.createObjectURL(file),img=new Image();
+try{await new Promise(function(r,j){img.onload=r;img.onerror=j;img.src=url})}catch(e){st.textContent="Photo khul nahi payi";scanning=false;URL.revokeObjectURL(url);return}
+var rc=await cropUI(img);if(!rc){URL.revokeObjectURL(url);scanning=false;st.textContent="Cancel kiya.";return}
+st.textContent="Padh raha hu (10-30 second)\u2026";var text="";
+try{text=await ocr(prep(img,rc))}catch(e){URL.revokeObjectURL(url);scanning=false;st.textContent="Padh nahi paya. Internet check karke dobara try karo, ya haath se bharo.";return}
+URL.revokeObjectURL(url);var got=parseId(text),f=[],tsel=($("#idt")||{}).value||"aadhaar";if(tsel!=="aadhaar"||!got.aadhaar){var alt=parseAlt(text,tsel!=="aadhaar"?tsel:"");if(alt.type)got={aadhaar:alt.id,valid:idOk(alt.type,alt.id),name:alt.name,addr:alt.addr,mobile:alt.mobile,idType:alt.type}}if(got.aadhaar&&!got.idType)got.idType="aadhaar";var tse=$("#idt");if(tse&&got.idType)tse.value=got.idType;
+var set=function(id,v,only){var e=$("#"+id);if(!e||!v)return;if(only&&e.value&&e.value.trim())return;e.value=v;f.push(id)};
+set("aa",got.aadhaar);set("nm",got.name);set("ad2",got.addr);set("mb",got.mobile,true);var a=$("#aa");if(a&&got.aadhaar)a.dispatchEvent(new Event("input",{bubbles:true}));
+var w=[],nf=[];if(!got.aadhaar)nf.push("ID number");else if(got.valid===false)w.push(got.idType&&got.idType!=="aadhaar"?"ID number ka format match nahi hua, check karo":"Aadhaar number checksum se match nahi hua, shayad galat padha gaya");if(!got.name)nf.push("Naam");if(!got.addr)nf.push("Pata");else if(got.noPin)w.push("Pata me PIN code nahi mila");if(!got.mobile)nf.push("Mobile");
+var nm={aa:"ID number",nm:"Naam",ad2:"Pata",mb:"Mobile"};st=$("#idst")||st;
+st.innerHTML=(f.length?"<b>Bhara gaya:</b> "+f.map(function(k){return nm[k]}).join(", "):"Kuch nahi bhara.")+"<br>"+(nf.length?"Nahi mila: "+nf.join(", ")+" (haath se bharo ya doosri side ki photo lo).<br>":"")+(w.length?'<span style="color:var(--red)">'+w.join(". ")+".</span><br>":"")+"Sab ek baar check karke theek kar lo.<details><summary>Padha hua text</summary><pre style=\"white-space:pre-wrap;font-size:11px\">"+esc(text)+"</pre></details>";scanning=false}
+document.addEventListener("change",function(e){if(e.target&&e.target.id==="idf"){var f=e.target.files&&e.target.files[0];e.target.value="";scanId(f)}});
 /*ENDIDSCAN*/
 function inr(n){return "₹"+Number(n||0).toLocaleString("en-IN")}
 function paid(s){return (s.pays||[]).reduce(function(a,p){return a+Number(p.amt)},0)}
@@ -119,7 +139,7 @@ function stm(){var cash=0,upi=0,nt=0,due=0,rev=0,R={},bk=stays.filter(function(s
 function stmTxt(){var x=stm(),t="*"+cfg.name+" - Statement "+mon+"*\nBooking: "+x.c+"\nRaat: "+x.nt+"\nKul bill: "+inr(x.rev)+"\nCash mila: "+inr(x.cash)+"\nUPI mila: "+inr(x.upi)+"\nKul mila: "+inr(x.cash+x.upi)+"\nBaki: "+inr(x.due)+"\nKharcha: "+inr(x.ex)+"\nNet bacha: "+inr(x.cash+x.upi-x.ex)+"\n\nRoom-wise:\n";Object.keys(x.R).sort().forEach(function(k){t+=k+": "+x.R[k].c+" booking, "+x.R[k].n+" raat, "+inr(x.R[k].a)+"\n"});return t}
 function stmt(){var x=stm();return '<div class="card"><b>Monthly statement</b><input id="mon" type="month" value="'+mon+'" style="margin-top:8px"><div class="grid" style="margin-top:8px">'+[["Booking",x.c],["Raat",x.nt],["Kul bill",inr(x.rev)],["Kul mila",inr(x.cash+x.upi)],["Cash",inr(x.cash)],["UPI",inr(x.upi)],["Baki",inr(x.due)],["Kharcha",inr(x.ex)],["Net bacha",inr(x.cash+x.upi-x.ex)]].map(function(i){return '<div class="stat"><b style="font-size:18px">'+i[1]+'</b><span>'+i[0]+'</span></div>'}).join("")+'</div><h2>Room-wise</h2>'+(Object.keys(x.R).sort().map(function(k){return '<div class="row"><span>Room '+k+' · '+x.R[k].c+' booking, '+x.R[k].n+' raat</span><b>'+inr(x.R[k].a)+'</b></div>'}).join("")||'<p class="mut">Is mahine koi booking nahi.</p>')+'<button class="sec" data-act="copystmt">Statement copy karo</button></div><h2>Sabhi bookings</h2>'}
 function loc(iso){var d=new Date(iso),p=function(n){return String(n).padStart(2,"0")};return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes())}
-function editCard(s){if(!canW)return"";var ok=isAdm||(s.ec||0)<2,I=function(l,id,v,t){return '<label>'+l+'</label><input id="'+id+'" '+(t?'type="'+t+'" ':'')+'value="'+esc(v)+'">'};return '<div class="card"><b>Edit / Sudhaar</b> <span class="mut">('+(isAdm?"Owner: unlimited":"Staff edit bache: "+Math.max(0,2-(s.ec||0))+"/2")+')</span>'+(ok?I("Naam","en",s.name)+I("Mobile","em",s.mobile)+I("Pata","ea",s.addr||"")+I("Aadhaar (12 digit)","eaa",s.aadhaar)+I("Room number","erm",s.room)+I("Total Guests","epp",s.people||1,"number")+I("Extra Persons","exp",s.extraPersons||0,"number")+I("Extra Person Charge per Person/Night","exr",s.extraRate||"","number")+(s.status==="out"?I("Bill ke raat (final)","enn",billData(s).n,"number"):"")+I("Rate/night","er",s.rate,"number")+I("Check-in samay","ei",loc(s.inAt||s.inDate+"T09:00"),"datetime-local")+I("Check-out tarikh","eo",s.outDate,"date")+'<button class="sec" data-act="edit" data-id="'+s.id+'">Edit save karo</button>':'<p class="mut">Limit khatam. Ab ye final hai, sirf owner badal sakta hai.</p>')+(isAdm?'<button class="sec" style="color:var(--red);border-color:var(--red)" data-act="del" data-id="'+s.id+'">Ye booking delete karo</button>':'<p class="mut">Booking delete sirf owner kar sakta hai.</p>')+((s.log||[]).length&&isAdm?'<div class="mut" style="margin-top:8px">'+s.log.map(function(l){return ft(l.t)+" \u00b7 "+l.by+": "+esc(l.c)}).join("<br>")+'</div>':"")+'</div>'}
+function editCard(s){if(!canW)return"";var ok=isAdm||(s.ec||0)<2,I=function(l,id,v,t){return '<label>'+l+'</label><input id="'+id+'" '+(t?'type="'+t+'" ':'')+'value="'+esc(v)+'">'};return '<div class="card"><b>Edit / Sudhaar</b> <span class="mut">('+(isAdm?"Owner: unlimited":"Staff edit bache: "+Math.max(0,2-(s.ec||0))+"/2")+')</span>'+(ok?I("Naam","en",s.name)+I("Mobile","em",s.mobile)+I("Pata","ea",s.addr||"")+('<label>ID ka type</label><select id="eidt">'+IDT.map(function(x){return '<option value="'+x[0]+'"'+((s.idType||"aadhaar")===x[0]?" selected":"")+'>'+x[1]+'</option>'}).join("")+'</select>')+I("ID number","eaa",s.aadhaar)+I("Room number","erm",s.room)+I("Total Guests","epp",s.people||1,"number")+I("Extra Persons","exp",s.extraPersons||0,"number")+I("Extra Person Charge per Person/Night","exr",s.extraRate||"","number")+(s.status==="out"?I("Bill ke raat (final)","enn",billData(s).n,"number"):"")+I("Rate/night","er",s.rate,"number")+I("Check-in samay","ei",loc(s.inAt||s.inDate+"T09:00"),"datetime-local")+I("Check-out tarikh","eo",s.outDate,"date")+'<button class="sec" data-act="edit" data-id="'+s.id+'">Edit save karo</button>':'<p class="mut">Limit khatam. Ab ye final hai, sirf owner badal sakta hai.</p>')+(isAdm?'<button class="sec" style="color:var(--red);border-color:var(--red)" data-act="del" data-id="'+s.id+'">Ye booking delete karo</button>':'<p class="mut">Booking delete sirf owner kar sakta hai.</p>')+((s.log||[]).length&&isAdm?'<div class="mut" style="margin-top:8px">'+s.log.map(function(l){return ft(l.t)+" \u00b7 "+l.by+": "+esc(l.c)}).join("<br>")+'</div>':"")+'</div>'}
 function revTxt(s){return "🙏 नमस्ते "+s.name+" जी, *"+cfg.name+"* में ठहरने के लिए धन्यवाद!\n\nयदि आपको हमारी सेवा पसंद आई हो, तो कृपया Google पर स्टार रेटिंग देकर हमारा उत्साह बढ़ाएँ ⭐\n"+cfg.review+"\n\nजय जगन्नाथ!"}
 var ADDR="Near Ashok Residency, Puri\nMob: 9348845847\nEmail: shreekshetrainnpuri@gmail.com",FEST=[["नव वर्ष","2027-01-01","नववर्ष की हार्दिक शुभकामनाएँ! यह नया साल आपके जीवन में सुख, स्वास्थ्य और नई खुशियाँ लेकर आए।","🎆"],["मकर संक्रांति","2027-01-14","मकर संक्रांति की हार्दिक शुभकामनाएँ! तिल-गुड़ की मिठास आपके रिश्तों और जीवन में सदा बनी रहे।","🪁"],["गणतंत्र दिवस","2027-01-26","गणतंत्र दिवस की हार्दिक शुभकामनाएँ! आइए, तिरंगे की शान को सलाम करें। जय हिन्द!","🇮🇳"],["महाशिवरात्रि","2027-03-06","महाशिवरात्रि की हार्दिक शुभकामनाएँ! भोलेनाथ की कृपा आप और आपके परिवार पर सदा बनी रहे। हर हर महादेव!","🔱"],["होली","2027-03-22","होली की रंग-बिरंगी शुभकामनाएँ! रंगों का यह पर्व आपके जीवन में प्रेम और खुशियों के रंग भर दे।","🎨"],["रामनवमी","2027-04-15","रामनवमी की हार्दिक शुभकामनाएँ! प्रभु श्रीराम का आशीर्वाद आप पर सदा बना रहे। जय श्री राम!","🏹"],["रथ यात्रा","2027-07-05","श्री जगन्नाथ रथ यात्रा की हार्दिक शुभकामनाएँ! महाप्रभु जगन्नाथ, बलभद्र और सुभद्रा जी का रथ आपके जीवन में सुख-शांति लाए। जय जगन्नाथ!","🛕"],["बाहुड़ा यात्रा","2027-07-13","बाहुड़ा यात्रा की हार्दिक शुभकामनाएँ! प्रभु जगन्नाथ की कृपा आप पर बरसती रहे। जय जगन्नाथ!","🙏"],["स्वतंत्रता दिवस","2027-08-15","स्वतंत्रता दिवस की हार्दिक शुभकामनाएँ! आइए, आज़ादी के इस पर्व पर देश के लिए गर्व करें। जय हिन्द!","🇮🇳"],["रक्षाबंधन","2027-08-17","रक्षाबंधन की हार्दिक शुभकामनाएँ! भाई-बहन का यह प्यारा बंधन सदा मज़बूत बना रहे।","🧵"],["जन्माष्टमी","2027-08-25","जन्माष्टमी की हार्दिक शुभकामनाएँ! श्रीकृष्ण की कृपा से आपका जीवन आनंद और मंगल से भरा रहे। जय श्री कृष्ण!","🦚"],["विजयादशमी","2027-10-09","विजयादशमी की हार्दिक शुभकामनाएँ! बुराई पर अच्छाई की जीत का यह पर्व आपके जीवन में विजय और उत्साह लाए।","🏹"],["दीपावली","2027-10-29","दीपावली की हार्दिक शुभकामनाएँ! माँ लक्ष्मी आपके घर सुख-समृद्धि और खुशियों के दीप जलाएँ।","🪔"]],fsel=-1;
 function dd(f){return Math.round((new Date(f[1])-new Date(today()))/864e5)}
@@ -184,8 +204,8 @@ function renderQR(){if(!window.QRCode)return;document.querySelectorAll('.qrcode'
 function checkin(){
  if(!canW)return '<div class="card">Aapke paas sirf dekhne ka access hai.</div>';
  var opts="",ff="";cfg.rooms.forEach(function(r){if(!roomStay(r.no)){ff=ff||r.no;opts+='<option value="'+r.no+'" '+(String(qrRoom)===String(r.no)?'selected':'')+'>'+r.no+'</option>'}});
- return '<div class="card"><b>ID photo se bharo</b><div class="mut">Aadhaar ki saaf photo (QR code aur number wala hissa). Photo save nahi hoti, sirf padhe hue akshar form me aate hain. Customer ki izazat lo.</div><input id="idf" type="file" accept="image/*" style="margin-top:8px"><div id="idst" class="mut" style="margin-top:6px"></div></div><div class="card"><h2 style="margin-top:0">Naya Check-in</h2>'+
- '<label>Aadhaar number (12 digit)</label><input id="aa" inputmode="numeric" maxlength="12">'+
+ return '<div class="card"><b>ID photo se bharo</b><div class="mut">ID ki photo lo (Aadhaar letter/card, PAN ya Driving Licence), phir ungli se box banao: naam, pata, mobile aur ID number wala hissa. PAN/Licence ho to neeche ID ka type pehle chun lo. Card ke dono side ki alag-alag photo le sakte ho. Photo save nahi hoti, sirf padhe hue akshar form me aate hain. Customer ki izazat lo.</div><input id="idf" type="file" accept="image/*" style="margin-top:8px"><div id="idst" class="mut" style="margin-top:6px"></div></div><div class="card"><h2 style="margin-top:0">Naya Check-in</h2>'+
+ '<label>ID ka type</label><select id="idt">'+IDT.map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>'}).join("")+'</select><label>ID number</label><input id="aa" inputmode="numeric" autocapitalize="characters" maxlength="20" placeholder="Aadhaar: 12 digit">'+
  '<div id="rep" class="mut"></div>'+
  '<label>Naam</label><input id="nm"><label>Mobile</label><input id="mb" inputmode="numeric" maxlength="10"><label>Pata (gaon/mohalla, shehar, rajya)</label><input id="ad2">'+
  '<div class="grid"><div><label>Room</label><select id="rm">'+(opts||'<option value="">No rooms available</option>')+'</select></div>'+
@@ -200,14 +220,14 @@ function checkin(){
  '<button data-act="checkin">Check-in karo</button></div>';
 }
 function find(){if(!isAdm)return home();
- var h='<div class="card"><label>Aadhaar number ya naam/mobile se dhundo</label><input id="q" value="'+esc(q)+'"></div>';
+ var h='<div class="card"><label>ID number ya naam/mobile se dhundo</label><input id="q" value="'+esc(q)+'"></div>';
  if(q.length>=3){
-  var r=stays.filter(function(s){return String(s.aadhaar)===q||(s.name||"").toLowerCase().indexOf(q.toLowerCase())>-1||String(s.mobile).indexOf(q)>-1});
+  var r=stays.filter(function(s){return String(s.aadhaar)===q.toUpperCase().replace(/[^A-Z0-9]/g,"")||(s.name||"").toLowerCase().indexOf(q.toLowerCase())>-1||String(s.mobile).indexOf(q)>-1});
   var by={};r.forEach(function(s){(by[s.aadhaar]=by[s.aadhaar]||[]).push(s)});
   var k=Object.keys(by);if(!k.length)h+='<p class="mut">Koi record nahi mila.</p>';
   k.forEach(function(a){var l=by[a].sort(function(x,y){return y.inDate<x.inDate?-1:1});
    var tot=l.reduce(function(x,s){return x+paid(s)},0);
-   h+='<div class="card"><b>'+esc(l[0].name)+'</b> · '+esc(l[0].mobile)+' <a class="btn" style="display:inline-block;margin:0 0 0 8px;padding:4px 14px" href="'+telHref(l[0])+'">Call</a><div class="mut">'+(l[0].addr?esc(l[0].addr)+'<br>':'')+'Aadhaar '+mask(a)+' · '+l.length+' baar aaya · kul '+inr(tot)+'</div>'+
+   h+='<div class="card"><b>'+esc(l[0].name)+'</b> · '+esc(l[0].mobile)+' <a class="btn" style="display:inline-block;margin:0 0 0 8px;padding:4px 14px" href="'+telHref(l[0])+'">Call</a><div class="mut">'+(l[0].addr?esc(l[0].addr)+'<br>':'')+idLab(l[0].idType)+' '+mask(a,l[0].idType)+' · '+l.length+' baar aaya · kul '+inr(tot)+'</div>'+
    l.map(function(s){return '<div class="row" data-stay="'+s.id+'"><span>'+fd(s.inDate)+' → '+fd(s.outDate)+'<br><span class="mut">Room '+esc(s.room)+'</span></span><span>'+inr(paid(s))+'</span></div>'}).join("")+'</div>'});
  }
  return h;
@@ -221,7 +241,7 @@ function recs(){
 function viewStay(id){
  var s=stays.find(function(x){return x.id===id});if(!s){sel=null;return home()}
  var out=s.status==="in",n=billData(s).n,bill=billData(s).bill,due=bill-paid(s);
- var h='<button class="sec" data-act="back" style="margin:0 0 10px">← Wapas</button><a class="btn" href="'+telHref(s)+'">Call '+esc(s.name)+' ('+esc(s.mobile)+')</a><div class="card" style="margin-top:10px"><b>'+esc(s.name)+'</b><div class="mut">'+esc(s.mobile)+' · Aadhaar '+mask(s.aadhaar)+(s.addr?'<br>Pata: '+esc(s.addr):'')+'<br>Room '+esc(s.room)+' · '+s.people+' guests<br>'+fd(s.inDate)+' → '+fd(s.outDate)+' · check-out 8:00 AM'+(out&&new Date()>new Date(s.outDate+"T08:00")?'<br><b style="color:var(--red)">Late check-out: 8 baje ke baad</b>':"")+'</div></div>'+
+ var h='<button class="sec" data-act="back" style="margin:0 0 10px">← Wapas</button><a class="btn" href="'+telHref(s)+'">Call '+esc(s.name)+' ('+esc(s.mobile)+')</a><div class="card" style="margin-top:10px"><b>'+esc(s.name)+'</b><div class="mut">'+esc(s.mobile)+' · '+idLab(s.idType)+' '+mask(s.aadhaar,s.idType)+(s.addr?'<br>Pata: '+esc(s.addr):'')+'<br>Room '+esc(s.room)+' · '+s.people+' guests<br>'+fd(s.inDate)+' → '+fd(s.outDate)+' · check-out 8:00 AM'+(out&&new Date()>new Date(s.outDate+"T08:00")?'<br><b style="color:var(--red)">Late check-out: 8 baje ke baad</b>':"")+'</div></div>'+
  '<div class="card"><div class="row"><span>Bill ('+n+' raat × '+inr(s.rate)+')</span><b>'+inr(bill)+'</b></div><div class="row"><span>Mila</span><span>'+inr(paid(s))+'</span></div><div class="row"><span>Baki</span><b style="color:var(--'+(due>0?"red":"grn")+')">'+inr(due)+'</b></div>'+
  (s.pays||[]).map(function(p){return '<div class="mut">'+fd(p.d)+' · '+p.mode+' · '+inr(p.amt)+'</div>'}).join("")+'</div>';
  if(canW&&out)h+='<div class="card"><label>Payment lo</label><input id="pa" type="number" value="'+Math.max(0,due)+'"><label>Mode</label><select id="pm"><option>Cash</option><option>UPI</option></select><button class="sec" data-act="pay" data-id="'+id+'">Payment jodo</button></div><div class="card"><b>Check-out</b>'+coInfo(s)+'<label>Bill kitne raat ka (final)</label><input id="cn" type="number" min="1" value="'+planN(s)+'"><button data-act="out" data-id="'+id+'">Check-out karo</button></div>';
@@ -253,27 +273,27 @@ document.addEventListener("click",function(e){
  if(a==="xdel"&&isAdm){if(confirm("Ye kharcha hatao?"))db.collection("exp").doc(t.dataset.id).delete()}
  if(a==="fsel"){var gi=+t.dataset.i;fsel=fsel===gi?-1:gi;render()}
  if(a==="edit"){var s5=stays.find(function(x){return x.id===t.dataset.id});if(!isAdm&&(s5.ec||0)>=2)return alert("Edit limit khatam. Owner se sudharwao.");
-  var nr=+v("er"),ni=v("ei"),no=v("eo"),nn=v("en"),nexp=+v("exp")||0,nexr=+v("exr")||0,nm=v("em").replace(/\D/g,"").slice(-10),na=v("ea"),nad=v("eaa").replace(/\D/g,""),nrm=v("erm"),npp=+v("epp")||1;
-  if(!nr||!ni||!no||!nn||nm.length<10||!na||nad.length!==12)return alert("Sab jaankari bharo (mobile 10 digit, Aadhaar 12 digit)");
+  var nr=+v("er"),ni=v("ei"),no=v("eo"),nn=v("en"),nexp=+v("exp")||0,nexr=+v("exr")||0,nm=v("em").replace(/\D/g,"").slice(-10),na=v("ea"),eit=v("eidt")||"aadhaar",nad=idNorm(eit,v("eaa")),nrm=v("erm"),npp=+v("epp")||1;
+  if(!nr||!ni||!no||!nn||nm.length<10||!na||!idOk(eit,nad))return alert("Sab jaankari bharo (mobile 10 digit, "+idMsg(eit)+")");
   if(nrm!==String(s5.room)){if(!cfg.rooms.some(function(r){return r.no===nrm}))return alert("Room number galat hai");var oc=roomStay(nrm);if(oc&&oc.id!==s5.id&&s5.status==="in")return alert("Ye room abhi bhara hua hai")}
-  var ia=new Date(ni).toISOString(),ch=[];if(nr!==s5.rate)ch.push("rate "+s5.rate+" to "+nr);if(ia!==s5.inAt)ch.push("check-in "+ni.replace("T"," "));if(no!==s5.outDate)ch.push("check-out "+no);if(nn!==s5.name)ch.push("naam "+s5.name+" to "+nn);if(nm!==String(s5.mobile))ch.push("mobile "+s5.mobile+" to "+nm);if(na!==(s5.addr||""))ch.push("pata badla");if(nad!==String(s5.aadhaar))ch.push("aadhaar badla");if(nrm!==String(s5.room))ch.push("room "+s5.room+" to "+nrm);if(npp!==(s5.people||1))ch.push("guest count "+npp);if(nexp!==(s5.extraPersons||0)||nexr!==(s5.extraRate||0))ch.push("extra person charges updated");
+  var ia=new Date(ni).toISOString(),ch=[];if(nr!==s5.rate)ch.push("rate "+s5.rate+" to "+nr);if(ia!==s5.inAt)ch.push("check-in "+ni.replace("T"," "));if(no!==s5.outDate)ch.push("check-out "+no);if(nn!==s5.name)ch.push("naam "+s5.name+" to "+nn);if(nm!==String(s5.mobile))ch.push("mobile "+s5.mobile+" to "+nm);if(na!==(s5.addr||""))ch.push("pata badla");if(nad!==String(s5.aadhaar)||eit!==(s5.idType||"aadhaar"))ch.push("ID badli");if(nrm!==String(s5.room))ch.push("room "+s5.room+" to "+nrm);if(npp!==(s5.people||1))ch.push("guest count "+npp);if(nexp!==(s5.extraPersons||0)||nexr!==(s5.extraRate||0))ch.push("extra person charges updated");
   var nnv=$("#enn")?Math.floor(+v("enn")):0;if(s5.status==="out"&&nnv>=1&&nnv!==billData(s5).n)ch.push("raat "+billData(s5).n+" to "+nnv);if(!ch.length)return alert("Kuch badla nahi");
-  var u5=Object.assign({},s5,{rate:nr,inAt:ia,inDate:ni.slice(0,10),outDate:no,name:nn,mobile:nm,addr:na,aadhaar:nad,room:nrm,people:npp,extraPersons:nexp,extraRate:nexr,ec:isAdm?(s5.ec||0):(s5.ec||0)+1,log:(s5.log||[]).concat([{t:new Date().toISOString(),by:isAdm?"Owner":"Staff",c:ch.join(", ")}])});
+  var u5=Object.assign({},s5,{rate:nr,inAt:ia,inDate:ni.slice(0,10),outDate:no,name:nn,mobile:nm,addr:na,aadhaar:nad,idType:eit,room:nrm,people:npp,extraPersons:nexp,extraRate:nexr,ec:isAdm?(s5.ec||0):(s5.ec||0)+1,log:(s5.log||[]).concat([{t:new Date().toISOString(),by:isAdm?"Owner":"Staff",c:ch.join(", ")}])});
   if(u5.status==="out"){if(nnv>=1)u5.nights=nnv;u5.total=(u5.nights||billData(u5).n)*nr}save(s5.id,u5)}
  if(a==="del"&&isAdm){var s7=stays.find(function(x){return x.id===t.dataset.id});if(s7&&confirm(s7.name+" ki booking delete karni hai? Ye wapas nahi aayegi.")&&confirm("Pakka delete karein?")){sel=null;db.collection("stays").doc(s7.id).delete().catch(function(){alert("Delete nahi hua")});render()}}
  if(a==="copystmt"){try{navigator.clipboard.writeText(stmTxt()).then(function(){alert("Copy ho gaya")}).catch(function(){alert("Copy nahi hua")})}catch(x){alert("Copy nahi hua")}}
  if(a==="copy"){var s4=stays.find(function(x){return x.id===t.dataset.id});try{navigator.clipboard.writeText(billTxt(s4)).then(function(){alert("Copy ho gaya")}).catch(function(){alert("Copy nahi hua")})}catch(x){alert("Copy nahi hua")}}
  if(a==="cfg"){var rs=cfg.rooms.map(function(r){var i=document.querySelector('.rr[data-no="'+r.no+'"]');return{no:r.no,rate:i?(+i.value||0):r.rate}});db.doc("config/main").set({rooms:rs,name:$("#ln").value.trim()||cfg.name,review:$("#rv").value.trim(),gst:$("#gn").value.trim().toUpperCase(),gstp:+$("#gp").value||0}).then(function(){alert("Rate save ho gaye")})}
  if(a==="checkin"){
-  var aa=v("aa").replace(/\D/g,"");
-  if(aa.length!==12)return alert("Aadhaar 12 digit ka hona chahiye");
+  var it=v("idt")||"aadhaar",aa=idNorm(it,v("aa"));
+  if(!idOk(it,aa))return alert(idMsg(it));
   if(!v("nm")||v("mb").length<10)return alert("Naam aur 10 digit mobile bharo");
   if(!v("ad2"))return alert("Customer ka pata likho");
   if(!v("rm"))return alert("Room chuno");if(!v("d2"))return alert("Check-out tarikh chuno");
   if(!+v("rt"))return alert("Is room ka rate abhi set nahi hai, rate/raat daalo");
   var dup=active().find(function(x){return x.aadhaar===aa});if(dup&&!confirm("Ye Aadhaar pehle se andar hai (Room "+dup.room+"). Phir bhi check-in karein?"))return;if(roomStay(v("rm")))return alert("Ye room abhi bhara hua hai");if(v("d2")<v("d1"))return alert("Check-out tarikh check-in se pehle nahi ho sakti");if(window._ci)return;window._ci=1;setTimeout(function(){window._ci=0},3000);
   var ad=+v("ad")||0,id="s"+Date.now();
-  save(id,{aadhaar:aa,addr:v("ad2"),name:v("nm"),mobile:v("mb"),room:v("rm"),people:+v("pp")||1,extraPersons:+v("xp")||0,extraRate:+v("xr")||0,inDate:v("d1"),inAt:(v("d1")===today()?new Date():new Date(v("d1")+"T09:00")).toISOString(),outDate:v("d2"),rate:+v("rt"),status:"in",pays:ad?[{amt:ad,mode:v("md"),d:today()}]:[]}).then(function(){tab="home";location.hash="home";sel=id;render()});
+  save(id,{aadhaar:aa,idType:it,addr:v("ad2"),name:v("nm"),mobile:v("mb"),room:v("rm"),people:+v("pp")||1,extraPersons:+v("xp")||0,extraRate:+v("xr")||0,inDate:v("d1"),inAt:(v("d1")===today()?new Date():new Date(v("d1")+"T09:00")).toISOString(),outDate:v("d2"),rate:+v("rt"),status:"in",pays:ad?[{amt:ad,mode:v("md"),d:today()}]:[]}).then(function(){tab="home";location.hash="home";sel=id;render()});
  }
  if(a==="services"){var ss=stays.find(function(x){return x.id===t.dataset.id}),names=["Laundry","Water Bottle","Tea","Meal","Tiffin"],arr=[];names.forEach(function(n,i){var qty=+v("sq"+i)||0,rate=+v("sr"+i)||0;if(qty>0&&rate>0)arr.push({name:n,qty:qty,rate:rate})});save(ss.id,Object.assign({},ss,{services:arr})).then(function(){alert("Service charges saved")})}
  if(a==="pay"){var amt=+v("pa");if(!amt||amt<=0)return;var s2=stays.find(function(x){return x.id===t.dataset.id});
@@ -290,8 +310,9 @@ document.addEventListener("input",function(e){
  if(e.target.id==="cq"){cq=e.target.value;var cp=e.target.selectionStart;render();var ci=$("#cq");ci.focus();ci.setSelectionRange(cp,cp)}
  if(e.target.id==="mon"&&e.target.value){mon=e.target.value;render()}
  if(e.target.id==="rm"&&$("#rt"))$("#rt").value=rateOf(e.target.value)||"";
- if(e.target.id==="aa"){var a=e.target.value.replace(/\D/g,""),el=$("#rep");
-  if(a.length===12){var l=stays.filter(function(s){return s.aadhaar===a});
+ if(e.target.id==="idt"){var ai=$("#aa");if(ai){ai.value="";ai.inputMode=e.target.value==="aadhaar"?"numeric":"text";ai.placeholder=e.target.value==="aadhaar"?"Aadhaar: 12 digit":"ID number"}}
+ if(e.target.id==="aa"){var it=$("#idt")?$("#idt").value:"aadhaar",a=idNorm(it,e.target.value),el=$("#rep");
+  if(idOk(it,a)){var l=stays.filter(function(s){return s.aadhaar===a});
    if(l.length){var x=l[l.length-1];el.style.color="var(--amb)";el.textContent="Repeat customer: "+x.name+", "+l.length+" baar aa chuka";$("#nm").value=x.name;$("#mb").value=x.mobile;$("#ad2").value=x.addr||""}else el.textContent="Naya customer"}else el.textContent=""}
 });
 window.addEventListener("hashchange",function(){var h=location.hash.slice(1);if(["menu","home","in","find","rec","fest","exp","qr","call"].indexOf(h)>-1){tab=h;sel=null;billId=null;render()}});
